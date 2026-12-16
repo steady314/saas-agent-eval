@@ -1,0 +1,1 @@
+"""SQLite baseline persistence and regression diffing."""

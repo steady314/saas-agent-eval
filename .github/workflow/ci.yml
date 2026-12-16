@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Validate dataset schema
+        run: python -m harness.cli validate datasets/sample_v1.0.jsonl
+
+      - name: Audit dataset (PII & decontamination)
+        run: python -m harness.cli audit datasets/sample_v1.0.jsonl
+
+      - name: Exercise SQLite baseline and regression diff gate
+        run: |
+          DB_PATH="${RUNNER_TEMP}/ci_eval_history.sqlite3"
+          python -m harness.cli run datasets/sample_v1.0.jsonl \
+            --record-run-id ci_base \
+            --label "ci-baseline" \
+            --db "$DB_PATH"
+          python -m harness.cli run datasets/sample_v1.0.jsonl \
+            --record-run-id ci_cand \
+            --label "ci-candidate" \
+            --db "$DB_PATH"
+          python -m harness.cli diff ci_base ci_cand \
+            --db "$DB_PATH" \
+            --json
